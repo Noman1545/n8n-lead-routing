@@ -1,0 +1,308 @@
+{
+  "name": "My workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "lead-intake",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        0
+      ],
+      "id": "44f5ec7e-a018-4eed-9376-d71866db9662",
+      "name": "Webhook",
+      "webhookId": "c5b15ffa-4cf6-4ef1-a784-91b4abc47cca"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item) => {\n  const j = item.json || {};\n  const body =\n    typeof j.body === 'string'\n      ? (() => {\n          try {\n            return JSON.parse(j.body);\n          } catch {\n            return {};\n          }\n        })()\n      : j.body || {};\n\n  const src = j.lead || body || j;\n\n  const name = String(src.name ?? '').trim();\n  const email = String(src.email ?? '').trim();\n  const company = String(src.company ?? '').trim();\n  const message = String(src.message ?? '').trim();\n\n  const rawBudget =\n    src.budget_usd ?? body.budget_usd ?? src.budget ?? body.budget ?? 0;\n  const parsedBudget =\n    typeof rawBudget === 'string'\n      ? Number(rawBudget.replace(/[^0-9.-]/g, ''))\n      : Number(rawBudget);\n  const budget_usd = Number.isFinite(parsedBudget) && parsedBudget >= 0 ? parsedBudget : 0;\n\n  const errors = [];\n  if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {\n    errors.push('invalid_or_missing_email');\n  }\n  if (!name && !message) {\n    errors.push('missing_lead_details');\n  }\n\n  return {\n    json: {\n      ...j,\n      is_valid: errors.length === 0,\n      errors,\n      lead: {\n        name,\n        email,\n        company,\n        budget_usd,\n        message,\n      },\n      received_at: j.received_at || new Date().toISOString(),\n    },\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "8d44042f-3d9f-4dbd-b9a2-5e07dd130ce7",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "8a5b7d3d-7114-402c-90e3-fa2340831731",
+              "leftValue": "={{ $json.is_valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        448,
+        0
+      ],
+      "id": "be7e0190-ab2b-4500-bbcf-503862926132",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item) => {\n  const j = item.json || {};\n  const body =\n    typeof j.body === 'string'\n      ? (() => {\n          try {\n            return JSON.parse(j.body);\n          } catch {\n            return {};\n          }\n        })()\n      : j.body || {};\n\n  const lead = j.lead || body || j;\n\n  const name = String(lead.name ?? '').trim();\n  const email = String(lead.email ?? '').trim();\n  const company = String(lead.company ?? '').trim();\n  const message = String(lead.message ?? '').trim();\n\n  const rawBudget =\n    lead.budget_usd ?? body.budget_usd ?? lead.budget ?? body.budget ?? 0;\n  const parsedBudget =\n    typeof rawBudget === 'string'\n      ? Number(rawBudget.replace(/[^0-9.-]/g, ''))\n      : Number(rawBudget);\n  const budget =\n    Number.isFinite(parsedBudget) && parsedBudget >= 0 ? parsedBudget : 0;\n\n  let score = 0;\n  const reasons = [];\n\n  if (budget >= 5000) {\n    score += 45;\n    reasons.push('high_budget');\n  } else if (budget >= 1000) {\n    score += 35;\n    reasons.push('mid_budget');\n  } else if (budget > 0) {\n    score += 15;\n    reasons.push('low_budget');\n  } else {\n    reasons.push('no_budget');\n  }\n\n  if (company) {\n    score += 15;\n    reasons.push('has_company');\n  }\n\n  if (/\\b(asap|urgent|immediately|today|this week)\\b/i.test(message)) {\n    score += 25;\n    reasons.push('urgent_intent');\n  } else if (message.length >= 20) {\n    score += 15;\n    reasons.push('detailed_inquiry');\n  }\n\n  if (email.includes('@') && name) {\n    score += 10;\n    reasons.push('valid_contact');\n  }\n\n  score = Math.min(100, Math.max(0, score));\n  const tier = score >= 70 ? 'Hot' : score >= 40 ? 'Warm' : 'Cold';\n\n  return {\n    json: {\n      ...j,\n      lead: { name, email, company, budget_usd: budget, message },\n      score,\n      tier,\n      classification: { tier, score, reasons },\n      received_at: j.received_at || new Date().toISOString(),\n    },\n  };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        -96
+      ],
+      "id": "d37ec83a-8f92-4f6b-9dba-7fe9454361ec",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.classification.tier }}",
+                    "rightValue": "Hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "3eecf835-84ba-4b50-807f-37d9be132763"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "93304f90-08c1-4da3-bf9a-7aed3ba5fccc",
+                    "leftValue": "={{ $json.classification.tier }}",
+                    "rightValue": "Warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 4
+                },
+                "conditions": [
+                  {
+                    "id": "efd647a7-16e3-4a1e-968a-d251ec9378c1",
+                    "leftValue": "={{ $json.classification.tier\n}}",
+                    "rightValue": "Cold",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        896,
+        -96
+      ],
+      "id": "564923fb-76de-4775-9370-8b86d09e0ffd",
+      "name": "Switch"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item) => ({\n  json: {\n    ...item.json,\n    action: 'priority_reply_and_alert',\n    draft_subject: `Urgent: ${item.json.lead?.company || 'Your'} AI Chatbot Inquiry`,\n    draft_body: `Hi ${item.json.lead?.name || 'there'}, thanks for reaching out. We can prioritize your request and share a quick plan today.`\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        -96
+      ],
+      "id": "49d336b2-be9f-4d71-b07d-8d366e3e46ae",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item) => ({\n  json: {\n    ...item.json,\n    action: 'follow_up_draft',\n    draft_subject: `Following up on your project inquiry`,\n    draft_body: `Hi ${item.json.lead?.name || 'there'}, thanks for your message. Let's schedule a short discovery call this week.`\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1312,
+        16
+      ],
+      "id": "7bd3c552-5cb2-4ffc-8fdc-06a8aa0d978a",
+      "name": "Code in JavaScript3"
+    },
+    {
+      "parameters": {
+        "jsCode": "return $input.all().map((item) => ({\n  json: {\n    ...item.json,\n    action: 'log_and_nurture',\n    draft_subject: `Resources & future check-in`,\n    draft_body: `Hi ${item.json.lead?.name || 'there'}, thanks for connecting. We've logged your details and will check in later.`\n  }\n}));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        112
+      ],
+      "id": "a8aaa3d5-ad54-4839-a46d-9b9ded6d153f",
+      "name": "Code in JavaScript4"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        592,
+        96
+      ],
+      "id": "6b3f09e8-8a5a-44ae-81b4-a7f5dad2fd1b",
+      "name": "Edit Fields"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Switch",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Code in JavaScript4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "6c9b6c43-d38f-4bb7-a168-dfa2b2e90e52",
+  "meta": {
+    "instanceId": "4212c7a9ce58c29b3537c99bca0cd466dac546d94e7784236c4c238c8ab08f8b"
+  },
+  "nodeGroups": [],
+  "id": "Aphke3iDde4qy6ZP",
+  "tags": []
+}
