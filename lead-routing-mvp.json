@@ -1,5 +1,5 @@
 {
-  "name": "My workflow",
+  "name": "Lead Routing MVP",
   "nodes": [
     {
       "parameters": {
@@ -65,7 +65,7 @@
     },
     {
       "parameters": {
-        "jsCode": "return $input.all().map((item) => {\n  const j = item.json || {};\n  const body =\n    typeof j.body === 'string'\n      ? (() => {\n          try {\n            return JSON.parse(j.body);\n          } catch {\n            return {};\n          }\n        })()\n      : j.body || {};\n\n  const lead = j.lead || body || j;\n\n  const name = String(lead.name ?? '').trim();\n  const email = String(lead.email ?? '').trim();\n  const company = String(lead.company ?? '').trim();\n  const message = String(lead.message ?? '').trim();\n\n  const rawBudget =\n    lead.budget_usd ?? body.budget_usd ?? lead.budget ?? body.budget ?? 0;\n  const parsedBudget =\n    typeof rawBudget === 'string'\n      ? Number(rawBudget.replace(/[^0-9.-]/g, ''))\n      : Number(rawBudget);\n  const budget =\n    Number.isFinite(parsedBudget) && parsedBudget >= 0 ? parsedBudget : 0;\n\n  let score = 0;\n  const reasons = [];\n\n  if (budget >= 5000) {\n    score += 45;\n    reasons.push('high_budget');\n  } else if (budget >= 1000) {\n    score += 35;\n    reasons.push('mid_budget');\n  } else if (budget > 0) {\n    score += 15;\n    reasons.push('low_budget');\n  } else {\n    reasons.push('no_budget');\n  }\n\n  if (company) {\n    score += 15;\n    reasons.push('has_company');\n  }\n\n  if (/\\b(asap|urgent|immediately|today|this week)\\b/i.test(message)) {\n    score += 25;\n    reasons.push('urgent_intent');\n  } else if (message.length >= 20) {\n    score += 15;\n    reasons.push('detailed_inquiry');\n  }\n\n  if (email.includes('@') && name) {\n    score += 10;\n    reasons.push('valid_contact');\n  }\n\n  score = Math.min(100, Math.max(0, score));\n  const tier = score >= 70 ? 'Hot' : score >= 40 ? 'Warm' : 'Cold';\n\n  return {\n    json: {\n      ...j,\n      lead: { name, email, company, budget_usd: budget, message },\n      score,\n      tier,\n      classification: { tier, score, reasons },\n      received_at: j.received_at || new Date().toISOString(),\n    },\n  };\n});"
+        "jsCode": "return $input.all().map((item) => {\n  const j = item.json || {};\n  const body =\n    typeof j.body === 'string'\n      ? (() => {\n          try {\n            return JSON.parse(j.body);\n          } catch {\n            return {};\n          }\n        })()\n      : j.body || {};\n\n  const lead = j.lead || body || j;\n\n  const name = String(lead.name ?? '').trim();\n  const email = String(lead.email ?? '').trim();\n  const company = String(lead.company ?? '').trim();\n  const message = String(lead.message ?? '').trim();\n\n  const rawBudget =\n    lead.budget_usd ?? body.budget_usd ?? lead.budget ?? body.budget ?? 0;\n  const parsedBudget =\n    typeof rawBudget === 'string'\n      ? Number(rawBudget.replace(/[^0-9.-]/g, ''))\n      : Number(rawBudget);\n  const budget =\n    Number.isFinite(parsedBudget) && parsedBudget >= 0 ? parsedBudget : 0;\n\n  let score = 0;\n  const reasons = [];\n\n  if (budget >= 5000) {\n    score += 45;\n    reasons.push('high_budget');\n  } else if (budget >= 1000) {\n    score += 35;\n    reasons.push('mid_budget');\n  } else if (budget > 0) {\n    score += 15;\n    reasons.push('low_budget');\n  } else {\n    reasons.push('no_budget');\n  }\n\n  if (company) {\n    score += 15;\n    reasons.push('has_company');\n  }\n\n  if (/\\b(asap|urgent|immediately|today|this week)\\b/i.test(message)) {\n    score += 25;\n    reasons.push('urgent_intent');\n  } else if (message.length >= 20) {\n    score += 15;\n    reasons.push('detailed_inquiry');\n  }\n\n  if (email.includes('@') && name) {\n    score += 10;\n    reasons.push('valid_contact');\n  }\n\n  score = Math.min(100, Math.max(0, score));\n\n  let tier = 'Cold';\n  if (score >= 70 && budget >= 1000) {\n    tier = 'Hot';\n  } else if (score >= 50 && budget >= 500) {\n    tier = 'Warm';\n  }\n\n  return {\n    json: {\n      ...j,\n      lead: { name, email, company, budget_usd: budget, message },\n      score,\n      tier,\n      classification: { tier, score, reasons },\n      received_at: j.received_at || new Date().toISOString(),\n    },\n  };\n});"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -136,7 +136,7 @@
                 "conditions": [
                   {
                     "id": "efd647a7-16e3-4a1e-968a-d251ec9378c1",
-                    "leftValue": "={{ $json.classification.tier\n}}",
+                    "leftValue": "={{ $json.classification.tier }}",
                     "rightValue": "Cold",
                     "operator": {
                       "type": "string",
@@ -212,6 +212,31 @@
       ],
       "id": "6b3f09e8-8a5a-44ae-81b4-a7f5dad2fd1b",
       "name": "Edit Fields"
+    },
+    {
+      "parameters": {
+        "resource": "draft",
+        "subject": "=Lead-Follow-up-{{ $json.lead.email }}",
+        "message": "=Hi {{ $json.lead.name }}, thanks for reaching out regarding: {{ $json.lead.message }}. Budget noted: {{ $json.lead.budget_usd }}.",
+        "options": {
+          "sendTo": "={{ $json.lead.email }}"
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1344,
+        -96
+      ],
+      "id": "8fe65e59-24ee-4751-8788-b0960c3d212c",
+      "name": "Create a draft",
+      "webhookId": "fbdcb4ff-a585-4cad-a948-621060d35ddb",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "370G5s3KYUWRyHTZ",
+          "name": "Gmail account"
+        }
+      }
     }
   ],
   "pinData": {},
@@ -291,6 +316,17 @@
           }
         ]
       ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Create a draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
@@ -298,8 +334,9 @@
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "6c9b6c43-d38f-4bb7-a168-dfa2b2e90e52",
+  "versionId": "8a0434a8-3f05-4aef-b107-b837a7df6e0a",
   "meta": {
+    "templateCredsSetupCompleted": true,
     "instanceId": "4212c7a9ce58c29b3537c99bca0cd466dac546d94e7784236c4c238c8ab08f8b"
   },
   "nodeGroups": [],
