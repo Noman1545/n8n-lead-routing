@@ -1,59 +1,33 @@
 # Lead Routing MVP
 
-Webhook-based lead intake and routing MVP built with n8n.
-Validates leads and routes valid submissions into Hot, Warm, or Cold tiers.
+An n8n workflow named **Lead Routing MVP** that receives `POST /webhook/lead-intake` requests.
 
-The exported workflow is currently named `My workflow` in n8n; rename it to
-`Lead Routing MVP` after import if you want the workflow name to match this project.
-
-## Architecture / Flow
+## Flow
 
 ```text
-Webhook (POST /lead-intake)
-  -> Code validation
-  -> IF branch
-     -> invalid leads -> Edit Fields
-     -> valid leads -> Switch by score/tier
-        -> Hot
-        -> Warm
-        -> Cold
+Webhook
+  -> Code in JavaScript (validation and normalization)
+  -> If
+     -> valid: Code in JavaScript1 (scoring and Hot/Warm/Cold classification)
+       -> Switch (tier expressions)
+          -> Hot -> Code in JavaScript2 -> Gmail Create a draft
+          -> Warm -> Code in JavaScript3 (MVP stub)
+          -> Cold -> Code in JavaScript4 (MVP stub)
+     -> invalid: Edit Fields (MVP stub)
 ```
 
-The exported Edit Fields node has no fields configured, so the invalid branch
-does not currently set a `status` field.
+The Switch uses single-line tier expressions for `Hot`, `Warm`, and `Cold`. Warm and Cold have no external actions. The invalid-lead branch uses Edit Fields and has no external action. The Gmail draft uses `$json.lead.*` fields for the recipient, subject, and message.
 
-## Import
+## Import and Gmail setup
 
-1. Open n8n and go to **Workflows**.
-2. Choose **Import from File**.
-3. Select `lead-routing-mvp.json`.
-4. To use the test URL below, start a test execution in the editor and listen
-   for a test event. The exported workflow is inactive by default.
+1. In n8n, choose **Import from File** and select `lead-routing-mvp.json`.
+2. Open **Create a draft**, select or add a Gmail OAuth2 credential, complete Google's OAuth2 authorization, and save the workflow.
+3. Activate or run the workflow in n8n as needed.
 
-## Test with PowerShell
+## PowerShell test
 
-Start the workflow in n8n and ensure n8n is running locally on port `5678`.
-
-### Invalid payload
+With n8n listening on port `5678`, start a test execution and run:
 
 ```powershell
-Invoke-RestMethod `
-  -Uri "http://localhost:5678/webhook-test/lead-intake" `
-  -Method Post `
-  -ContentType "application/json" `
-  -Body '{"name":"","email":"invalid","company":"","budget_usd":0,"message":""}'
+Invoke-RestMethod -Uri "http://localhost:5678/webhook-test/lead-intake" -Method Post -ContentType "application/json" -Body '{"name":"Alex Morgan","email":"alex@example.com","company":"Example Co","budget_usd":8000,"message":"We need an AI chatbot implemented urgently this week"}'
 ```
-
-### Valid payload
-
-```powershell
-Invoke-RestMethod `
-  -Uri "http://localhost:5678/webhook-test/lead-intake" `
-  -Method Post `
-  -ContentType "application/json" `
-  -Body '{"name":"Alex Morgan","email":"alex@example.com","company":"Example Co","budget_usd":8000,"message":"We need an AI chatbot implemented urgently this week"}'
-```
-
-## Security
-
-The exported workflow JSON contains no credentials or API keys.
